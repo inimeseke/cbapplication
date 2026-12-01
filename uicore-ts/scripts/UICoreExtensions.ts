@@ -695,6 +695,11 @@ if ("objectByCopyingValuesRecursivelyFromObject" in Object.prototype == NO) {
                 
                 Object.keys(source).forEach(function (key) {
                     
+                    // Assigning output["__proto__"] would replace the merged object's prototype.
+                    if (key == "__proto__") {
+                        return
+                    }
+                    
                     if (isAnObject(source[key])) {
                         
                         // if (!(key in target)) {
@@ -704,7 +709,9 @@ if ("objectByCopyingValuesRecursivelyFromObject" in Object.prototype == NO) {
                         // }
                         // else {
                         
-                        output[key] = mergeRecursively(target[key] ?? {}, source[key])
+                        // Own properties only, so inherited members like constructor or forEach are not merged into.
+                        const targetValue = Object.prototype.hasOwnProperty.call(target, key) ? target[key] : undefined
+                        output[key] = mergeRecursively(targetValue ?? {}, source[key])
                         
                         //}
                         

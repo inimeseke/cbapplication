@@ -2209,7 +2209,13 @@ export class UIView extends UIObject {
         
         try {
             
-            if (this.bounds.width < 0 || (!this.isVirtualLayouting && !this.isMemberOfViewTree)) {
+            if (!this.isVirtualLayouting && !this.isMemberOfViewTree) {
+                // Keep the request for wasAddedToViewTree; an unchanged frame on reattach never re-queues it.
+                this._shouldSetNeedsLayoutAfterAddingToViewTree = YES
+                return
+            }
+
+            if (this.bounds.width < 0) {
                 return
             }
             

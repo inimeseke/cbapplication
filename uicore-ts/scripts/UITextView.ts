@@ -14,6 +14,13 @@ export class UITextView extends UIView {
     static notificationTextColor = UIColor.redColor
     static attentionRequiredColor = new UIColor("#f59e0b")
     
+    // YES keeps the historic behaviour where `text` is HTML; NO makes `text` plain text, leaving `innerHTML` for markup.
+    static rendersTextAsHTML = YES
+    
+    // Development aid for rendersTextAsHTML = NO: warns once per text that looks like markup meant for innerHTML.
+    static warnsAboutMarkupInPlainText = NO
+    static _textsAlreadyWarnedAboutAsMarkup = new Set<string>()
+    
     /**
      * Override this to customise the attention indicator HTML that is appended
      * to a label's text when `attentionRequired` is `YES`.
@@ -292,7 +299,7 @@ export class UITextView extends UIView {
     
     private _shouldUseFastMeasurement(): boolean {
         try {
-            const content = this.text || this.textElementView.innerHTML
+            const content = this._contentHTML || this.textElementView.innerHTML
             
             if (this._innerHTMLKey || this._localizedTextObject) {
                 return NO
@@ -426,7 +433,7 @@ export class UITextView extends UIView {
         }
         
         this._notificationAmount = notificationAmount
-        this.text = this.text
+        this._renderContentHTML()
         this.setNeedsLayoutUpToRootView()
         this.notificationAmountDidChange(notificationAmount)
     }
@@ -448,7 +455,7 @@ export class UITextView extends UIView {
         }
         
         this._attentionRequired = attentionRequired
-        this.text = this.text
+        this._renderContentHTML()
         this.setNeedsLayoutUpToRootView()
     }
     
@@ -457,11 +464,32 @@ export class UITextView extends UIView {
     //#region Getters & Setters - Text Content
     
     get text() {
-        return (this._text || this.textElementView.viewHTMLElement.innerHTML)
+        if (UITextView.rendersTextAsHTML) {
+            return (this._text || this._contentHTML || this.textElementView.viewHTMLElement.innerHTML)
+        }
+        return this._text ?? UITextView.plainTextOfHTML(this._contentHTML ?? "")
     }
     
     set text(text) {
         this._text = text
+        const displayText = FIRST(
+            this.thousandsSeparator !== null
+            ? UITextView.applyThousandsSeparatorToNumericalString(text, this.thousandsSeparator)
+            : text,
+            ""
+        )
+        if (UITextView.rendersTextAsHTML) {
+            this._contentHTML = displayText
+        }
+        else {
+            this._warnIfPlainTextLooksLikeMarkup(displayText)
+            this._contentHTML = UITextView.escapedHTMLForText(displayText)
+        }
+        this._renderContentHTML()
+    }
+    
+    
+    _renderContentHTML() {
         var notificationText = ""
         if (this.notificationAmount) {
             notificationText = "<span style=\"color: " + UITextView.notificationTextColor.stringValue + ";\">" +
@@ -473,11 +501,7 @@ export class UITextView extends UIView {
             attentionDot = this.attentionIndicatorHTMLString()
         }
         
-        const displayText = this.thousandsSeparator !== null
-                            ? UITextView.applyThousandsSeparatorToNumericalString(text, this.thousandsSeparator)
-                            : text
-        
-        const newInnerHTML = this.textPrefix + FIRST(displayText, "") + this.textSuffix + notificationText + attentionDot
+        const newInnerHTML = this.textPrefix + FIRST(this._contentHTML, "") + this.textSuffix + notificationText + attentionDot
         
         if (this.textElementView.viewHTMLElement.innerHTML !== newInnerHTML) {
             this.textElementView.viewHTMLElement.innerHTML = newInnerHTML
@@ -494,6 +518,39 @@ export class UITextView extends UIView {
             this.clearIntrinsicSizeCache()
             this.setNeedsLayout()
         }
+    }
+    
+    
+    static escapedHTMLForText(text: string): string {
+        return text
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;")
+            .replace(/'/g, "&#39;")
+    }
+    
+    
+    // Whether the label shows anything at all; icon-only markup counts, although its `text` is empty.
+    get hasContent(): boolean {
+        return this.textElementView.viewHTMLElement.innerHTML !== ""
+    }
+    
+    
+    static plainTextOfHTML(html: string): string {
+        const template = document.createElement("template")
+        template.innerHTML = html
+        return template.content.textContent ?? ""
+    }
+    
+    
+    _warnIfPlainTextLooksLikeMarkup(text: string) {
+        if (!UITextView.warnsAboutMarkupInPlainText || UITextView._textsAlreadyWarnedAboutAsMarkup.has(text) ||
+            !/<[a-zA-Z\/!][^>]*>|&[a-zA-Z#][a-zA-Z0-9]*;/.test(text)) {
+            return
+        }
+        UITextView._textsAlreadyWarnedAboutAsMarkup.add(text)
+        console.warn("UITextView.text is plain text here, but this looks like markup; set innerHTML if it is meant as HTML:", text, this)
     }
     
     
@@ -535,8 +592,11 @@ export class UITextView extends UIView {
         return decimalPart !== null ? result + "." + decimalPart : result
     }
     
+    // The markup path: unlike `text`, never escaped, whatever rendersTextAsHTML says.
     override set innerHTML(innerHTML: string) {
-        this.text = innerHTML
+        this._text = undefined
+        this._contentHTML = FIRST(innerHTML, "")
+        this._renderContentHTML()
         this.invalidateMeasurementStrategy()
     }
     
@@ -681,6 +741,8 @@ export class UITextView extends UIView {
     //#region Instance Properties - Text Content
     
     _text?: string
+    // What `text` or `innerHTML` last set, as HTML, without the prefix, suffix and indicators.
+    _contentHTML?: string
     textPrefix = ""
     textSuffix = ""
     _notificationAmount = 0
@@ -788,7 +850,7 @@ export class UITextView extends UIView {
                 if (styles) {
                     const size = UITextMeasurement.calculateTextSize(
                         this.textElementView.viewHTMLElement,
-                        ((this.text || this.textElementView.innerHTML || "") + ""),
+                        ((this._contentHTML || this.textElementView.innerHTML || "") + ""),
                         constrainingWidth || undefined,
                         undefined,
                         styles
@@ -808,7 +870,7 @@ export class UITextView extends UIView {
             cacheObject.setValueForKeyPath(keyPath, result)
         }
         
-        if (isNaN(result) || (!result && !this.text)) {
+        if (isNaN(result) || (!result && !this.hasContent)) {
             result = super.intrinsicContentHeight(constrainingWidth)
             cacheObject.setValueForKeyPath(keyPath, result)
         }
@@ -843,7 +905,7 @@ export class UITextView extends UIView {
                 if (styles) {
                     const size = UITextMeasurement.calculateTextSize(
                         this.textElementView.viewHTMLElement,
-                        ((this.text || this.textElementView.innerHTML || "") + "").replace(/<br\s*\/?>/gi, "\n"),
+                        ((this._contentHTML || this.textElementView.innerHTML || "") + "").replace(/<br\s*\/?>/gi, "\n"),
                         undefined,
                         constrainingHeight || undefined,
                         styles

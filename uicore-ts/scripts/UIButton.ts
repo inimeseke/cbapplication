@@ -1,9 +1,10 @@
 import { UIBaseButton } from "./UIBaseButton"
 import { UIColor } from "./UIColor"
 import { UIImageView } from "./UIImageView"
-import { IS, IS_NOT, IS_NOT_NIL, nil, NO, ValueOf, YES } from "./UIObject"
+import { IS, IS_NOT, IS_NOT_LIKE_NULL, IS_NOT_NIL, nil, NO, ValueOf, YES } from "./UIObject"
 import { UIRectangle } from "./UIRectangle"
 import { UITextView } from "./UITextView"
+import { UIView, UIViewBroadcastEvent } from "./UIView"
 
 
 export interface UIButtonColorSpecifier {
@@ -31,6 +32,7 @@ export class UIButton extends UIBaseButton {
     _contentPadding = 0
     _titleLabel: UITextView = nil
     _imageView: UIImageView
+    _hoverTextIsExplicit = NO
     
     usesAutomaticTitleFontSize = NO
     minAutomaticFontSize?: number
@@ -298,6 +300,29 @@ export class UIButton extends UIBaseButton {
         return this._titleLabel
     }
     
+    
+    // Without an explicit hover text, the button shows its title, kept up to date on every layout.
+    override set hoverText(hoverText: string | undefined | null) {
+        this._hoverTextIsExplicit = IS_NOT_LIKE_NULL(hoverText)
+        super.hoverText = hoverText ?? this.titleLabel?.text
+    }
+    
+    override get hoverText() {
+        return super.hoverText
+    }
+    
+    
+    override didReceiveBroadcastEvent(event: UIViewBroadcastEvent) {
+        
+        super.didReceiveBroadcastEvent(event)
+        
+        // The title label re-renders after its button receives the event, so the next layout picks up the new title.
+        if (event.name == UIView.broadcastEventName.LanguageChanged && !this._hoverTextIsExplicit) {
+            this.setNeedsLayout()
+        }
+        
+    }
+    
     get imageView() {
         
         return this._imageView
@@ -311,17 +336,19 @@ export class UIButton extends UIBaseButton {
         
         let bounds = this.bounds
         
-        this.hoverText = this.hoverText ?? this.titleLabel?.text ?? ""
+        if (!this._hoverTextIsExplicit) {
+            super.hoverText = this.titleLabel?.text ?? ""
+        }
         
         // Image only if text is not present
-        if (IS_NOT(this.imageView.hidden) && !IS(this.titleLabel?.text)) {
+        if (IS_NOT(this.imageView.hidden) && !this.titleLabel?.hasContent) {
             
             this.imageView.frame = bounds
             
         }
         
         // Text only if image is not present
-        if (IS(this.imageView.hidden) && this.titleLabel?.text) {
+        if (IS(this.imageView.hidden) && this.titleLabel?.hasContent) {
             
             this.titleLabel.style.left = this.contentPadding + "px"
             this.titleLabel.style.right = this.contentPadding + "px"
@@ -360,7 +387,7 @@ export class UIButton extends UIBaseButton {
         }
         
         // Image and text both present
-        if (IS_NOT(this.imageView.hidden) && this.titleLabel?.text) {
+        if (IS_NOT(this.imageView.hidden) && this.titleLabel?.hasContent) {
             
             //const imageShareOfWidth = 0.25
             

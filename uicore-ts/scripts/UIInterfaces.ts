@@ -22,3 +22,13 @@ export interface UILocalizedTextObject {
     [key: string]: string;
     
 }
+
+
+// Text that a view looks up by key and shows again in the current language whenever the language changes.
+export interface UILocalizableText {
+    
+    localizationKey: string;
+    defaultString: string;
+    parameters?: { [x: string]: string | UILocalizedTextObject; };
+    
+}

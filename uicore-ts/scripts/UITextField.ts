@@ -1,14 +1,14 @@
 import { UIColor } from "./UIColor"
 import { UICore } from "./UICore"
-import { nil, NO, ValueOf, YES } from "./UIObject"
+import { UILocalizableText, UILocalizedTextObject } from "./UIInterfaces"
+import { NO, ValueOf, YES } from "./UIObject"
 import { UITextView } from "./UITextView"
 import { UIView, UIViewAddControlEventTargetObject, UIViewBroadcastEvent } from "./UIView"
 
 
 export class UITextField extends UITextView {
     
-    _placeholderTextKey?: string
-    _defaultPlaceholderText?: string
+    _placeholderLocalizableText?: UILocalizableText
     
     override _viewHTMLElement!: HTMLInputElement
     
@@ -108,7 +108,9 @@ export class UITextField extends UITextView {
     }
     
     
+    // A plain assignment replaces a localized placeholder, so a language change no longer overwrites it.
     public set placeholderText(text: string) {
+        this._placeholderLocalizableText = undefined
         this.textElementView.viewHTMLElement.placeholder = text
     }
     
@@ -117,13 +119,29 @@ export class UITextField extends UITextView {
     }
     
     
-    setPlaceholderText(key: string, defaultString: string) {
+    setPlaceholderText(localizableText: UILocalizableText): void
+    setPlaceholderText(key: string, defaultString: string, parameters?: { [x: string]: string | UILocalizedTextObject }): void
+    setPlaceholderText(
+        keyOrLocalizableText: string | UILocalizableText,
+        defaultString = "",
+        parameters?: { [x: string]: string | UILocalizedTextObject }
+    ) {
         
-        this._placeholderTextKey = key
-        this._defaultPlaceholderText = defaultString
+        if (typeof keyOrLocalizableText == "string") {
+            this.setPlaceholderText({ localizationKey: keyOrLocalizableText, defaultString, parameters })
+            return
+        }
         
         const languageName = UICore.languageService.currentLanguageKey
-        this.placeholderText = UICore.languageService.stringForKey(key, languageName, defaultString, nil)
+        // The language service returns markup; a placeholder attribute shows characters literally.
+        this.placeholderText = UITextView.plainTextOfHTML(UICore.languageService.stringForKey(
+            keyOrLocalizableText.localizationKey,
+            languageName,
+            keyOrLocalizableText.defaultString,
+            keyOrLocalizableText.parameters
+        ))
+        
+        this._placeholderLocalizableText = keyOrLocalizableText
         
     }
     
@@ -180,9 +198,9 @@ export class UITextField extends UITextView {
     
     _setPlaceholderFromKeyIfPossible() {
         
-        if (this._placeholderTextKey && this._defaultPlaceholderText) {
+        if (this._placeholderLocalizableText) {
             
-            this.setPlaceholderText(this._placeholderTextKey, this._defaultPlaceholderText)
+            this.setPlaceholderText(this._placeholderLocalizableText)
             
         }
         

@@ -1,5 +1,5 @@
 import { UIColor } from "./UIColor"
-import { UILocalizedTextObject } from "./UIInterfaces"
+import { UILocalizableText, UILocalizedTextObject } from "./UIInterfaces"
 import { EXTEND, FIRST, IS_LIKE_NULL, nil, NO, UIObject, ValueOf, YES } from "./UIObject"
 import { UIRectangle } from "./UIRectangle"
 import { TextMeasurementStyle, UITextMeasurement } from "./UITextMeasurement"
@@ -604,9 +604,23 @@ export class UITextView extends UIView {
         return this.viewHTMLElement.innerHTML
     }
     
-    setText(key: string, defaultString: string, parameters?: { [x: string]: string | UILocalizedTextObject }) {
-        this.textElementView.setInnerHTML(key, defaultString, parameters)
-        this.invalidateMeasurementStrategy()
+    setText(localizableText: UILocalizableText): void
+    setText(key: string, defaultString: string, parameters?: { [x: string]: string | UILocalizedTextObject }): void
+    setText(
+        keyOrLocalizableText: string | UILocalizableText,
+        defaultString = "",
+        parameters?: { [x: string]: string | UILocalizedTextObject }
+    ) {
+        if (typeof keyOrLocalizableText != "string") {
+            this.setText(
+                keyOrLocalizableText.localizationKey,
+                keyOrLocalizableText.defaultString,
+                keyOrLocalizableText.parameters
+            )
+            return
+        }
+        // Bound on this view, not the text element, so `text`, measurement and re-rendering all see the key.
+        this.setInnerHTML(keyOrLocalizableText, defaultString, parameters)
     }
     
     //#endregion

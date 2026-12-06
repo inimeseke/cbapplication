@@ -394,7 +394,7 @@ export class UITableView extends UINativeScrollView {
      * Move keyboard focus to a specific row and cell.
      * rowIndex = -1 means the header row.
      */
-    _setKeyboardFocus(rowIndex: number, cellIndex: number) {
+    _setKeyboardFocus(rowIndex: number, cellIndex: number, shouldScrollRowIntoView = YES) {
         
         const previousRowIndex = this._keyboardFocusedRowIndex
         const previousCellIndex = this._keyboardFocusedCellIndex
@@ -419,7 +419,7 @@ export class UITableView extends UINativeScrollView {
         }
         
         // Scroll the focused row into view if it is a data row
-        if (rowIndex >= 0) {
+        if (rowIndex >= 0 && shouldScrollRowIntoView) {
             this._scrollRowIntoView(rowIndex)
         }
         
@@ -1011,7 +1011,9 @@ export class UITableView extends UINativeScrollView {
                 0,
                 contentHeightBeforeMeasurement - viewportState.scrollTop - viewportState.viewportHeight
             )
-            const preservesBottomPosition = bottomDistanceBeforeMeasurement <= 1
+            // At scrollTop 0 a table whose estimated rows still fit is also "at the bottom"; pinning that would scroll
+            // its top rows under the header once the measured rows grow taller than the estimate.
+            const preservesBottomPosition = viewportState.scrollTop > 0 && bottomDistanceBeforeMeasurement <= 1
             
             let workingScrollTop = viewportState.scrollTop
             let visibleIndexes = this._indexesForViewportState(viewportState, workingScrollTop)
@@ -1394,7 +1396,8 @@ export class UITableView extends UINativeScrollView {
                 while (walkedTarget && walkedTarget !== el) {
                     const viewObject = walkedTarget.UIViewObject as UITableViewRowView | undefined
                     if (viewObject?._UITableViewRowIndex !== undefined) {
-                        this._setKeyboardFocus(viewObject._UITableViewRowIndex, this._keyboardFocusedCellIndex)
+                        // Any table scroll invalidates the press in progress (didScrollToPosition), so a pressed row must not scroll.
+                        this._setKeyboardFocus(viewObject._UITableViewRowIndex, this._keyboardFocusedCellIndex, NO)
                         el.focus({ preventScroll: true })
                         return
                     }

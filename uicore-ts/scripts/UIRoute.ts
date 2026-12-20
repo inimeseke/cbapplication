@@ -450,7 +450,8 @@ export class UIRoute extends Array<UIRouteComponent> {
                 indexesToRemove.push(index)
             }
         })
-        indexesToRemove.forEach(function (indexToRemove, index, array) {
+        // Highest index first, so removing one does not shift the ones still to be removed.
+        indexesToRemove.reverse().forEach(function (indexToRemove, index, array) {
             result.removeElementAtIndex(indexToRemove)
         })
         return result

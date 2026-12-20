@@ -252,6 +252,13 @@ export class UIBaseButton extends UIView {
     
     override set enabled(enabled: boolean) {
         super.enabled = enabled
+        // Dimming and ignoring pointer events are invisible to assistive technology.
+        if (enabled) {
+            this.viewHTMLElement.removeAttribute("aria-disabled")
+        }
+        else {
+            this.viewHTMLElement.setAttribute("aria-disabled", "true")
+        }
         this.updateContentForCurrentEnabledState()
     }
     

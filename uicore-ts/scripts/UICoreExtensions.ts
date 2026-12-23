@@ -823,7 +823,7 @@ if ("contains" in String.prototype == NO) {
     }
     
     // Hide method from for-in loops
-    Object.defineProperty(Object.prototype, "contains", { enumerable: false })
+    Object.defineProperty(String.prototype, "contains", { enumerable: false })
     
 }
 
